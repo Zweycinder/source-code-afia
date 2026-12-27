@@ -31,11 +31,12 @@ def day_slots(clinic: Clinic, day: date) -> list[datetime]:
     start = datetime.combine(day, clinic.opens, tzinfo=tz)
     end = datetime.combine(day, clinic.closes, tzinfo=tz)
 
+    slot_length = timedelta(minutes=SLOT_MINUTES)
     slots = []
     current = start
-    while current <= end:
+    while current + slot_length <= end:  # must finish by closing time
         slots.append(current)
-        current += timedelta(minutes=SLOT_MINUTES)
+        current += slot_length
     return slots
 
 
@@ -47,15 +48,23 @@ def available_slots(
 ) -> list[datetime]:
     """Slots that are free and not in the past.
 
-    `now` is the current time. If it is not given, the server clock is used.
+    `now` is the current time, compared in the clinic's timezone. If it has no
+    timezone, it is read as clinic local time. If it is not given, the current
+    time at the clinic is used.
     """
-    now = now or datetime.now()
+    tz = ZoneInfo(clinic.timezone)
+    if now is None:
+        now = datetime.now(tz)
+    elif now.tzinfo is None:
+        now = now.replace(tzinfo=tz)
+    else:
+        now = now.astimezone(tz)
 
     result = []
     for slot in day_slots(clinic, day):
         if slot in booked:
             continue
-        if slot.replace(tzinfo=None) < now:
+        if slot < now:
             continue  # this time has already passed
         result.append(slot)
     return result
